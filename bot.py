@@ -54,77 +54,236 @@ def api_post(endpoint: str, payload: dict):
         return type("obj", (object,), {"status_code": 500, "json": lambda: {"detail": str(e)}})()
 
 # --- FORCE JOIN LOGIC ---
-async def check_membership(user_id: int, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    for channel, _ in FORCE_CHANNELS:
+import logging
+
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+)
+
+from telegram.ext import (
+    ContextTypes,
+    CallbackQueryHandler,
+    TypeHandler,
+    ApplicationHandlerStop,
+)
+
+from telegram.error import TelegramError
+
+logger = logging.getLogger(__name__)
+
+
+# =====================================
+# FORCE JOIN CONFIG
+# =====================================
+
+FORCE_CHANNELS = [
+    (
+        -1005747131619,
+        "https://t.me/PANELEMPIRE2",
+        "PANELEMPIRE2"
+    ),
+    (
+        -1004309254414,
+        "https://t.me/panelempire1",
+        "PANELEMPIRE1"
+    ),
+]
+
+
+# =====================================
+# CHECK MEMBERSHIP
+# =====================================
+
+async def check_membership(user_id, context):
+
+    for channel_id, url, name in FORCE_CHANNELS:
+
         try:
-            member = await context.bot.get_chat_member(chat_id=channel, user_id=user_id)
-            if member.status in ("member", "administrator", "creator"):
+            member = await context.bot.get_chat_member(
+                chat_id=channel_id,
+                user_id=user_id
+            )
+
+            if member.status in (
+                "member",
+                "administrator",
+                "creator"
+            ):
                 continue
-            else:
-                return False
-        except telegram_error.Forbidden:
+
+            if (
+                member.status == "restricted"
+                and member.is_member
+            ):
+                continue
+
             return False
-        except telegram_error.BadRequest as e:
-            if "User not found" in str(e) or "Not a member" in str(e):
-                return False
-            elif "Chat not found" in str(e):
-                logger.error(f"Invalid channel ID: {channel}")
-                return False
-            else:
-                logger.error(f"BadRequest: {e}")
-                return False
-        except Exception as e:
-            logger.error(f"Unexpected error in check_membership: {e}")
+
+        except TelegramError as e:
+
+            logger.error(
+                "Membership check failed for %s: %s",
+                channel_id,
+                e
+            )
+
             return False
+
     return True
 
+
+# =====================================
+# JOIN BUTTONS
+# =====================================
+
+def force_join_keyboard():
+
+    buttons = []
+
+    for channel_id, url, name in FORCE_CHANNELS:
+
+        buttons.append([
+            InlineKeyboardButton(
+                f"📢 Join {name}",
+                url=url
+            )
+        ])
+
+    buttons.append([
+        InlineKeyboardButton(
+            "✅ Verify Membership",
+            callback_data="check_join"
+        )
+    ])
+
+    return InlineKeyboardMarkup(buttons)
+
+
+# =====================================
+# FORCE JOIN MESSAGE
+# =====================================
+
+async def show_force_join(update, context):
+
+    message = (
+        "🔒 *BOT ACCESS LOCKED*\n\n"
+        "You must join both channels to use this bot.\n\n"
+        "1️⃣ PANELEMPIRE2\n"
+        "2️⃣ PANELEMPIRE1\n\n"
+        "After joining both channels, "
+        "click the Verify Membership button."
+    )
+
+    keyboard = force_join_keyboard()
+
+    if update.message:
+
+        await update.message.reply_text(
+            message,
+            parse_mode="Markdown",
+            reply_markup=keyboard
+        )
+
+    elif update.callback_query:
+
+        query = update.callback_query
+
+        await query.answer()
+
+        await query.edit_message_text(
+            message,
+            parse_mode="Markdown",
+            reply_markup=keyboard
+        )
+
+
+# =====================================
+# FORCE JOIN MIDDLEWARE
+# =====================================
+
 async def force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
     user = update.effective_user
+
     if not user:
         return
 
-    if await check_membership(user.id, context):
-        return  # User is member → proceed
+    # Allow verification callback
+    if update.callback_query:
 
-    # Build Join Buttons
-    buttons = [[InlineKeyboardButton(f"📢 Join {name}", url=url)] for name, url in [("Channel 1", FORCE_CHANNELS[0][1]), ("Channel 2", FORCE_CHANNELS[1][1])]]
-    buttons.append([InlineKeyboardButton("✅ Verify Membership", callback_data="check_join")])
+        if update.callback_query.data == "check_join":
+            return
 
-    message = (
-        "🔒 **BOT ACCESS LOCKED**\n\n"
-        "You must join both channels to use this bot.\n\n"
-        "1️⃣ PANELEMPIRE2\n"
-        "2️⃣ JalimJoker\n\n"
-        "After joining, click **Verify Membership**."
+    # Check both channel memberships
+    is_member = await check_membership(
+        user.id,
+        context
     )
 
-    if update.message:
-        await update.message.reply_text(
-            message,
-            reply_markup=InlineKeyboardMarkup(buttons),
-            parse_mode="Markdown"
-        )
-    elif update.callback_query:
-        await update.callback_query.edit_message_text(
-            message,
-            reply_markup=InlineKeyboardMarkup(buttons),
-            parse_mode="Markdown"
-        )
+    if is_member:
+        return
+
+    await show_force_join(update, context)
 
     raise ApplicationHandlerStop
 
+
+# =====================================
+# VERIFY MEMBERSHIP
+# =====================================
+
 async def verify_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
     query = update.callback_query
+
     await query.answer()
 
-    if await check_membership(query.from_user.id, context):
+    user_id = query.from_user.id
+
+    is_member = await check_membership(
+        user_id,
+        context
+    )
+
+    if is_member:
+
         await query.edit_message_text(
-            "✅ **Verification Successful!**\n\nNow send /start to continue.",
+            "✅ *Verification Successful!*\n\n"
+            "You have joined both channels.\n\n"
+            "Send /start to continue.",
             parse_mode="Markdown"
         )
-    else:
-        await query.answer("❌ Join both channels first!", show_alert=True)
 
+    else:
+
+        await query.answer(
+            "❌ Join both channels first!",
+            show_alert=True
+        )
+
+
+# =====================================
+# REGISTER HANDLERS
+# =====================================
+
+def register_force_join(app):
+
+    # Must run before all other handlers
+    app.add_handler(
+        TypeHandler(Update, force_join),
+        group=-1
+    )
+
+    # Verify membership button
+    app.add_handler(
+        CallbackQueryHandler(
+            verify_join,
+            pattern="^check_join$"
+        ),
+        group=0
+    )
 # --- MAIN MENU ---
 def main_menu():
     return InlineKeyboardMarkup([
@@ -314,14 +473,39 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await message.reply_text(f"❌ Request failed: {e}", reply_markup=main_menu())
 
 # --- MAIN APPLICATION ---
+# --- MAIN APPLICATION ---
+
 if __name__ == "__main__":
+
     app = ApplicationBuilder().token(BOT_TOKEN).build()
 
-    # Force Join FIRST
-    app.add_handler(MessageHandler(filters.COMMAND, force_join), group=0)
-    app.add_handler(CallbackQueryHandler(verify_join, pattern="check_join"), group=0)
-    app.add_handler(CallbackQueryHandler(handle_callback))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    # Force Join: Check every incoming update FIRST
+    app.add_handler(
+        TypeHandler(Update, force_join),
+        group=-1
+    )
+
+    # Membership verification
+    app.add_handler(
+        CallbackQueryHandler(
+            verify_join,
+            pattern="^check_join$"
+        )
+    )
+
+    # Other callbacks
+    app.add_handler(
+        CallbackQueryHandler(handle_callback)
+    )
+
+    # Commands and messages
+    app.add_handler(
+        MessageHandler(
+            filters.TEXT,
+            handle_message
+        )
+    )
 
     logger.info("🔥 Bot is running...")
+
     app.run_polling(drop_pending_updates=True)
