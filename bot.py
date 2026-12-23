@@ -15,7 +15,7 @@ from telegram.ext import (
 # --- FORCE JOIN CONFIG ---
 FORCE_CHANNELS = [
     ("@PANELEMPIRE2", "https://t.me/PANELEMPIRE2"),
-    ("@JalimJoker", "https://t.me/JalimJoker")
+    ("@empirebolte", "https://t.me/panelempire1")
 ]
 
 # --- API CONFIG ---
