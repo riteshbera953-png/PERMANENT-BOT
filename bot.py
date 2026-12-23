@@ -47,60 +47,36 @@ def api_post(endpoint: str, payload: dict):
 async def check_membership(user_id: int, context: ContextTypes.DEFAULT_TYPE) -> bool:
     for channel, _ in FORCE_CHANNELS:
         try:
-            member = await context.bot.get_chat_member(chat_id=channel, user_id=user_id)
+            member = await context.bot.get_chat_member(
+                chat_id=channel,
+                user_id=user_id
+            )
+
             if member.status not in ("member", "administrator", "creator"):
                 return False
-        except Exception:
+
+        except Exception as e:
+            print(f"Membership check error for {channel}: {e}")
             return False
+
     return True
 
-async def force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    if not user:
-        return
-
-    if await check_membership(user.id, context):
-        return  # User is member, allow flow
-
-    # Build Join Buttons
-    buttons = [[InlineKeyboardButton(f"📢 Join {name}", url=url)] for name, url in FORCE_CHANNELS]
-    buttons.append([InlineKeyboardButton("✅ Verify Membership", callback_data="check_join")])
-
-    message = (
-        "🔒 **BOT ACCESS LOCKED**\n\n"
-        "You must join both channels to use this bot.\n\n"
-        "1️⃣ PANELEMPIRE2\n"
-        "2️⃣ JalimJoker\n\n"
-        "After joining, click **Verify Membership**."
-    )
-
-    if update.message:
-        await update.message.reply_text(
-            message,
-            reply_markup=InlineKeyboardMarkup(buttons),
-            parse_mode="Markdown"
-        )
-    elif update.callback_query:
-        await update.callback_query.edit_message_text(
-            message,
-            reply_markup=InlineKeyboardMarkup(buttons),
-            parse_mode="Markdown"
-        )
-
-    raise ApplicationHandlerStop  # Stop further handlers
 
 async def verify_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    await query.answer()
 
     if await check_membership(query.from_user.id, context):
-        await query.edit_message_text(
-            "✅ **Verification Successful!**\n\nNow send /start to continue.",
-            parse_mode="Markdown"
-        )
-    else:
-        await query.answer("❌ Join both channels first!", show_alert=True)
+        await query.answer("✅ Membership verified!", show_alert=True)
 
+        await query.edit_message_text(
+            "✅ Verification Successful!\n\nNow send /start to continue."
+        )
+
+    else:
+        await query.answer(
+            "❌ Join both channels first!",
+            show_alert=True
+        )
 # --- MAIN MENU ---
 def main_menu():
     return {
