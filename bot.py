@@ -474,38 +474,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # --- MAIN APPLICATION ---
 # --- MAIN APPLICATION ---
+app = ApplicationBuilder().token(BOT_TOKEN).build()
 
-if __name__ == "__main__":
+register_force_join(app)
 
-    app = ApplicationBuilder().token(BOT_TOKEN).build()
+# Register your other handlers below this line
 
-    # Force Join: Check every incoming update FIRST
-    app.add_handler(
-        TypeHandler(Update, force_join),
-        group=-1
-    )
-
-    # Membership verification
-    app.add_handler(
-        CallbackQueryHandler(
-            verify_join,
-            pattern="^check_join$"
-        )
-    )
-
-    # Other callbacks
-    app.add_handler(
-        CallbackQueryHandler(handle_callback)
-    )
-
-    # Commands and messages
-    app.add_handler(
-        MessageHandler(
-            filters.TEXT,
-            handle_message
-        )
-    )
-
-    logger.info("🔥 Bot is running...")
-
-    app.run_polling(drop_pending_updates=True)
+app.run_polling(drop_pending_updates=True)
