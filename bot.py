@@ -64,7 +64,7 @@ def force_join_text():
         "🔒 *Force Join Required*\n\n"
         "Bot use karne ke liye pehle neeche diye gaye channels join karein:\n\n"
         "1️⃣ PANELEMPIRE2\n"
-        "2️⃣ jalimjoker420\n\n"
+        "2️⃣ panelempire1\n\n"
         "Join karne ke baad *✅ Joined — Verify* par click karein."
     )
 
