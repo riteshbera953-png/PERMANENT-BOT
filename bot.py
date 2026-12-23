@@ -1,21 +1,26 @@
 import time
 from io import BytesIO
 import requests
-
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+import logging
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, error as telegram_error
 from telegram.ext import (
+    ApplicationBuilder,
     ContextTypes,
     MessageHandler,
     CallbackQueryHandler,
     filters,
-    ApplicationBuilder,
     ApplicationHandlerStop
 )
 
+# --- LOGGING ---
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
 # --- FORCE JOIN CONFIG ---
+# Replace with real -100... IDs (get via getUpdates)
 FORCE_CHANNELS = [
-    ("@PANELEMPIRE2", "https://t.me/PANELEMPIRE2"),
-    ("@panelempire1", "https://t.me/panelempire1")
+    (-1005747131619, "https://t.me/PANELEMPIRE2"),  # CHANGE ME
+    (-1004309254414, "https://t.me/panelempire1")   # CHANGE ME
 ]
 
 # --- API CONFIG ---
@@ -32,65 +37,106 @@ def tg_post(method: str, payload: dict = None, files: dict = None):
         if files:
             return requests.post(f"{TG_API}/{method}", data=payload, files=files, timeout=35).json()
         return requests.post(f"{TG_API}/{method}", json=payload, timeout=35).json()
-    except Exception:
+    except Exception as e:
+        logger.error(f"TG POST Failed: {e}")
         return {}
 
 def api_post(endpoint: str, payload: dict):
-    return requests.post(
-        f"{API_URL}{endpoint}",
-        json=payload,
-        headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
-        timeout=35,
-    )
+    try:
+        return requests.post(
+            f"{API_URL}{endpoint}",
+            json=payload,
+            headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
+            timeout=35,
+        )
+    except Exception as e:
+        logger.error(f"API POST Failed: {e}")
+        return type("obj", (object,), {"status_code": 500, "json": lambda: {"detail": str(e)}})()
 
 # --- FORCE JOIN LOGIC ---
 async def check_membership(user_id: int, context: ContextTypes.DEFAULT_TYPE) -> bool:
     for channel, _ in FORCE_CHANNELS:
         try:
-            member = await context.bot.get_chat_member(
-                chat_id=channel,
-                user_id=user_id
-            )
-
-            if member.status not in ("member", "administrator", "creator"):
+            member = await context.bot.get_chat_member(chat_id=channel, user_id=user_id)
+            if member.status in ("member", "administrator", "creator"):
+                continue
+            else:
                 return False
-
-        except Exception as e:
-            print(f"Membership check error for {channel}: {e}")
+        except telegram_error.Forbidden:
             return False
-
+        except telegram_error.BadRequest as e:
+            if "User not found" in str(e) or "Not a member" in str(e):
+                return False
+            elif "Chat not found" in str(e):
+                logger.error(f"Invalid channel ID: {channel}")
+                return False
+            else:
+                logger.error(f"BadRequest: {e}")
+                return False
+        except Exception as e:
+            logger.error(f"Unexpected error in check_membership: {e}")
+            return False
     return True
 
+async def force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not user:
+        return
+
+    if await check_membership(user.id, context):
+        return  # User is member → proceed
+
+    # Build Join Buttons
+    buttons = [[InlineKeyboardButton(f"📢 Join {name}", url=url)] for name, url in [("Channel 1", FORCE_CHANNELS[0][1]), ("Channel 2", FORCE_CHANNELS[1][1])]]
+    buttons.append([InlineKeyboardButton("✅ Verify Membership", callback_data="check_join")])
+
+    message = (
+        "🔒 **BOT ACCESS LOCKED**\n\n"
+        "You must join both channels to use this bot.\n\n"
+        "1️⃣ PANELEMPIRE2\n"
+        "2️⃣ JalimJoker\n\n"
+        "After joining, click **Verify Membership**."
+    )
+
+    if update.message:
+        await update.message.reply_text(
+            message,
+            reply_markup=InlineKeyboardMarkup(buttons),
+            parse_mode="Markdown"
+        )
+    elif update.callback_query:
+        await update.callback_query.edit_message_text(
+            message,
+            reply_markup=InlineKeyboardMarkup(buttons),
+            parse_mode="Markdown"
+        )
+
+    raise ApplicationHandlerStop
 
 async def verify_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
+    await query.answer()
 
     if await check_membership(query.from_user.id, context):
-        await query.answer("✅ Membership verified!", show_alert=True)
-
         await query.edit_message_text(
-            "✅ Verification Successful!\n\nNow send /start to continue."
+            "✅ **Verification Successful!**\n\nNow send /start to continue.",
+            parse_mode="Markdown"
         )
-
     else:
-        await query.answer(
-            "❌ Join both channels first!",
-            show_alert=True
-        )
+        await query.answer("❌ Join both channels first!", show_alert=True)
+
 # --- MAIN MENU ---
 def main_menu():
-    return {
-        "inline_keyboard": [
-            [{"text": "📥 Download Aadhaar PDF", "callback_data": "start_dl"}],
-            [
-                {"text": "❓ Help", "callback_data": "help"},
-                {"text": "ℹ️ About", "callback_data": "about"},
-            ],
-        ]
-    }
+    return InlineKeyboardMarkup([
+        [{"text": "📥 Download Aadhaar PDF", "callback_data": "start_dl"}],
+        [
+            {"text": "❓ Help", "callback_data": "help"},
+            {"text": "ℹ️ About", "callback_data": "about"},
+        ],
+    ])
 
 def cancel_kb():
-    return {"inline_keyboard": [[{"text": "❌ Cancel", "callback_data": "cancel"}]]}
+    return InlineKeyboardMarkup([[{"text": "❌ Cancel", "callback_data": "cancel"}]])
 
 # --- HANDLE CALLBACKS ---
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -113,7 +159,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     elif data == "help":
-        kb = {"inline_keyboard": [[{"text": "⬅️ Back", "callback_data": "menu"}]]}
+        kb = InlineKeyboardMarkup([[{"text": "⬅️ Back", "callback_data": "menu"}]])
         await context.bot.edit_message_text(
             chat_id=chat_id,
             message_id=msg_id,
@@ -130,7 +176,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     elif data == "about":
-        kb = {"inline_keyboard": [[{"text": "⬅️ Back", "callback_data": "menu"}]]}
+        kb = InlineKeyboardMarkup([[{"text": "⬅️ Back", "callback_data": "menu"}]])
         await context.bot.edit_message_text(
             chat_id=chat_id,
             message_id=msg_id,
@@ -165,7 +211,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = message.from_user.id
     text = (message.text or "").strip()
 
-    # /start command
     if text == "/start":
         user_sessions.pop(user_id, None)
         await message.reply_text(
@@ -184,7 +229,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # Check session
     session = user_sessions.get(user_id)
     if not session:
         await message.reply_text("Send /start to begin.", reply_markup=main_menu())
@@ -247,7 +291,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             resp = api_post("/api/v1/verify-phase2", {"process_id": session["process_id"], "otp2": text})
             if resp.status_code == 200:
-                safe_name = "".join(c for c in session["name"] if c.isalnum())
+                safe_name = "".join(c for c in session["name"] if c.isalnum()) or "User"
                 pdf_name = f"{safe_name}_Aadhaar.pdf"
                 pdf_buf = BytesIO(resp.content)
                 pdf_buf.name = pdf_name
@@ -273,11 +317,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 if __name__ == "__main__":
     app = ApplicationBuilder().token(BOT_TOKEN).build()
 
-    # Force Join must run FIRST
+    # Force Join FIRST
     app.add_handler(MessageHandler(filters.COMMAND, force_join), group=0)
     app.add_handler(CallbackQueryHandler(verify_join, pattern="check_join"), group=0)
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is running...")
-    app.run_polling()
+    logger.info("🔥 Bot is running...")
+    app.run_polling(drop_pending_updates=True)
