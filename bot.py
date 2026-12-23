@@ -2,6 +2,93 @@ import time
 from io import BytesIO
 import requests
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import (
+    ContextTypes,
+    MessageHandler,
+    CallbackQueryHandler,
+    filters,
+    ApplicationHandlerStop
+)
+
+FORCE_CHANNELS = [
+    ("@PANELEMPIRE2", "https://t.me/PANELEMPIRE2"),
+    ("@JalimJoker", "https://t.me/JalimJoker")
+]
+
+
+async def check_membership(user_id, context):
+    for channel, link in FORCE_CHANNELS:
+        try:
+            member = await context.bot.get_chat_member(
+                chat_id=channel,
+                user_id=user_id
+            )
+
+            if member.status not in ("member", "administrator", "creator"):
+                return False
+
+        except Exception as e:
+            print(f"Membership check error: {e}")
+            return False
+
+    return True
+
+
+async def force_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+
+    if not user:
+        return
+
+    if await check_membership(user.id, context):
+        return
+
+    buttons = [
+        [InlineKeyboardButton("📢 Join Channel", url=link)]
+        for channel, link in FORCE_CHANNELS
+    ]
+
+    buttons.append([
+        InlineKeyboardButton(
+            "✅ Verify Membership",
+            callback_data="check_join"
+        )
+    ])
+
+    message = (
+        "🔒 **BOT ACCESS LOCKED**\n\n"
+        "Please join both channels to use this bot.\n\n"
+        "1️⃣ PANELEMPIRE2\n"
+        "2️⃣ JalimJoker\n\n"
+        "After joining, click Verify Membership."
+    )
+
+    if update.message:
+        await update.message.reply_text(
+            message,
+            reply_markup=InlineKeyboardMarkup(buttons),
+            parse_mode="Markdown"
+        )
+
+    raise ApplicationHandlerStop
+
+
+async def verify_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if await check_membership(query.from_user.id, context):
+        await query.message.reply_text(
+            "✅ Verification successful!\nNow send /start."
+        )
+    else:
+        await query.answer(
+            "❌ Join both channels first!",
+            show_alert=True
+        )
+        
+
 BOT_TOKEN = "9122987405:AAGZVvNyIV427tOgjrv8Db7VdlK6qdKOKpI"
 API_URL   = "https://vaultxpanel.tech/aadhaar"
 API_KEY   = "ak_9779b1c243c8cd97eed1fc651b0fca2a"
