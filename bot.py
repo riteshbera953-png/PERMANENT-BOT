@@ -2,7 +2,7 @@ import time
 from io import BytesIO
 import requests
 
-BOT_TOKEN = "9008488589:AAGAmZZwBl8jGQ-yw_ThV-DSCQc5SXBueuw"
+BOT_TOKEN = "9122987405:AAG--x4LDXyC97t7-RmkR6IbuxEOR9BhpEc"
 API_URL   = "https://vaultxpanel.tech/aadhaar"
 API_KEY   = "ak_9779b1c243c8cd97eed1fc651b0fca2a"
 
