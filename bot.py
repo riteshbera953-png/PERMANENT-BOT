@@ -1,359 +1,318 @@
 import time
+import asyncio
 from io import BytesIO
 import requests
 
-BOT_TOKEN = "9122987405:AAG--x4LDXyC97t7-RmkR6IbuxEOR9BhpEc"
-API_URL   = "https://vaultxpanel.tech/aadhaar"
-API_KEY   = "ak_9779b1c243c8cd97eed1fc651b0fca2a"
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import (
+    ContextTypes,
+    MessageHandler,
+    CallbackQueryHandler,
+    filters,
+    ApplicationBuilder,
+    ApplicationHandlerStop
+)
 
-TG_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
-user_sessions = {}
-
-# Force join channels
+# --- FORCE JOIN CONFIG ---
 FORCE_CHANNELS = [
-    {"chat_id": "@PANELEMPIRE2", "name": "PANELEMPIRE2", "url": "https://t.me/PANELEMPIRE2"},
-    {"chat_id": "@panelempire1", "name": "panelempire1", "url": "https://t.me/panelempire1"},
+    (@PANELEMPIRE1, httpst.mePANELEMPIRE1)
 ]
 
+# --- API CONFIG ---
+BOT_TOKEN = 9122987405AAGZVvNyIV427tOgjrv8Db7VdlK6qdKOKpI
+API_URL = httpsvaultxpanel.techaadhaar
+API_KEY = ak_9779b1c243c8cd97eed1fc651b0fca2a
 
-def tg_post(method: str, payload: dict = None, files: dict = None):
-    try:
-        if files:
-            return requests.post(f"{TG_API}/{method}", data=payload, files=files, timeout=35).json()
-        return requests.post(f"{TG_API}/{method}", json=payload, timeout=35).json()
-    except Exception:
+TG_API = fhttpsapi.telegram.orgbot{BOT_TOKEN}
+user_sessions = {}
+
+# --- TELEGRAM HELPER ---
+def tg_post(method str, payload dict = None, files dict = None)
+    try
+        if files
+            return requests.post(f{TG_API}{method}, data=payload, files=files, timeout=15).json()
+        return requests.post(f{TG_API}{method}, json=payload, timeout=15).json()
+    except Exception
         return {}
 
-
-def api_post(endpoint: str, payload: dict):
+def api_post(endpoint str, payload dict)
     return requests.post(
-        f"{API_URL}{endpoint}",
+        f{API_URL}{endpoint},
         json=payload,
-        headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
-        timeout=35,
+        headers={Content-Type applicationjson, X-API-Key API_KEY},
+        timeout=20,
     )
 
-
-def is_user_joined(user_id: int) -> bool:
-    """Check if user has joined all force channels."""
-    for ch in FORCE_CHANNELS:
-        try:
-            r = requests.get(
-                f"{TG_API}/getChatMember",
-                params={"chat_id": ch["chat_id"], "user_id": user_id},
-                timeout=15,
-            ).json()
-            status = r.get("result", {}).get("status", "")
-            if status not in ("member", "administrator", "creator"):
+# --- FORCE JOIN LOGIC ---
+async def check_membership(user_id int, context ContextTypes.DEFAULT_TYPE) - bool
+    for channel, _ in FORCE_CHANNELS
+        try
+            member = await context.bot.get_chat_member(chat_id=channel, user_id=user_id)
+            if member.status not in (member, administrator, creator)
                 return False
-        except Exception:
+        except Exception
             return False
     return True
 
+async def force_join(update Update, context ContextTypes.DEFAULT_TYPE)
+    user = update.effective_user
+    if not user
+        return
 
-def force_join_kb():
-    rows = []
-    for ch in FORCE_CHANNELS:
-        rows.append([{"text": f"📢 Join {ch['name']}", "url": ch["url"]}])
-    rows.append([{"text": "✅ Joined — Verify", "callback_data": "verify_join"}])
-    return {"inline_keyboard": rows}
+    if await check_membership(user.id, context)
+        return  # User is member, allow flow
 
+    # Build Join Buttons
+    buttons = [[InlineKeyboardButton(f📢 Join {name}, url=url)] for name, url in FORCE_CHANNELS]
+    buttons.append([InlineKeyboardButton(✅ Verify Membership, callback_data=check_join)])
 
-def force_join_text():
-    return (
-        "🔒 *Force Join Required*\n\n"
-        "Bot use karne ke liye pehle neeche diye gaye channels join karein:\n\n"
-        "1️⃣ PANELEMPIRE2\n"
-        "2️⃣ panelempire1\n\n"
-        "Join karne ke baad *✅ Joined — Verify* par click karein."
+    message = (
+        🔒 BOT ACCESS LOCKEDnn
+        You must join the channel to use this bot.nn
+        1️⃣ @PANELEMPIRE1nn
+        After joining, click Verify Membership.
     )
 
+    if update.message
+        await update.message.reply_text(
+            message,
+            reply_markup=InlineKeyboardMarkup(buttons),
+            parse_mode=Markdown
+        )
+    elif update.callback_query
+        await update.callback_query.edit_message_text(
+            message,
+            reply_markup=InlineKeyboardMarkup(buttons),
+            parse_mode=Markdown
+        )
 
-def send_force_join(chat_id: int):
-    tg_post("sendMessage", {
-        "chat_id": chat_id,
-        "text": force_join_text(),
-        "parse_mode": "Markdown",
-        "reply_markup": force_join_kb(),
-    })
+    raise ApplicationHandlerStop  # Stop further handlers
 
+async def verify_join(update Update, context ContextTypes.DEFAULT_TYPE)
+    query = update.callback_query
+    await query.answer()
 
-def main_menu():
+    if await check_membership(query.from_user.id, context)
+        await query.edit_message_text(
+            ✅ Verification Successful!nnNow send start to continue.,
+            parse_mode=Markdown
+        )
+    else
+        await query.answer(❌ Join @PANELEMPIRE1 first!, show_alert=True)
+
+# --- MAIN MENU ---
+def main_menu()
     return {
-        "inline_keyboard": [
-            [{"text": "📥 Download Aadhaar PDF", "callback_data": "start_dl"}],
+        inline_keyboard [
+            [{text 📥 Download Aadhaar PDF, callback_data start_dl}],
             [
-                {"text": "❓ Help", "callback_data": "help"},
-                {"text": "ℹ️ About", "callback_data": "about"},
+                {text ❓ Help, callback_data help},
+                {text ℹ️ About, callback_data about},
             ],
         ]
     }
 
+def cancel_kb()
+    return {inline_keyboard [[{text ❌ Cancel, callback_data cancel}]]}
 
-def cancel_kb():
-    return {"inline_keyboard": [[{"text": "❌ Cancel", "callback_data": "cancel"}]]}
+# --- HANDLE CALLBACKS ---
+async def handle_callback(update Update, context ContextTypes.DEFAULT_TYPE)
+    query = update.callback_query
+    user_id = query.from_user.id
+    chat_id = query.message.chat_id
+    msg_id = query.message.message_id
+    data = query.data
 
+    await query.answer()
 
-def handle_callback(cb: dict):
-    cb_id = cb.get("id")
-    user_id = cb.get("from", {}).get("id")
-    msg = cb.get("message", {})
-    chat_id = msg.get("chat", {}).get("id")
-    msg_id = msg.get("message_id")
-    data = cb.get("data", "")
+    if data == start_dl
+        user_sessions[user_id] = {step mobile}
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=📱 Step 13 — Mobile NumbernnEnter the target's 10-digit mobile number,
+            parse_mode=Markdown,
+            reply_markup=cancel_kb()
+        )
 
-    tg_post("answerCallbackQuery", {"callback_query_id": cb_id})
-
-    # Force join verify
-    if data == "verify_join":
-        if is_user_joined(user_id):
-            tg_post("editMessageText", {
-                "chat_id": chat_id,
-                "message_id": msg_id,
-                "text": (
-                    "✅ *Verification Successful!*\n\n"
-                    "🔐 *Aadhaar PDF Downloader v2.0*\n\n"
-                    "Neeche diye gaye button se shuru karein:"
-                ),
-                "parse_mode": "Markdown",
-                "reply_markup": main_menu(),
-            })
-        else:
-            tg_post("editMessageText", {
-                "chat_id": chat_id,
-                "message_id": msg_id,
-                "text": (
-                    "❌ *Aapne abhi tak dono channels join nahi kiya!*\n\n"
-                    "Pehle neeche diye gaye channels join karein, phir verify karein."
-                ),
-                "parse_mode": "Markdown",
-                "reply_markup": force_join_kb(),
-            })
-        return
-
-    # Block other actions if not joined
-    if not is_user_joined(user_id):
-        tg_post("editMessageText", {
-            "chat_id": chat_id,
-            "message_id": msg_id,
-            "text": force_join_text(),
-            "parse_mode": "Markdown",
-            "reply_markup": force_join_kb(),
-        })
-        return
-
-    if data == "start_dl":
-        user_sessions[user_id] = {"step": "mobile"}
-        tg_post("editMessageText", {
-            "chat_id": chat_id,
-            "message_id": msg_id,
-            "text": (
-                "📱 *Step 1/3 — Mobile Number*\n\n"
-                "Target ka *10-digit Mobile Number* bhejein:"
+    elif data == help
+        kb = {inline_keyboard [[{text ⬅️ Back, callback_data menu}]]}
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=(
+                ❓ How to Usenn
+                1. Click Download Aadhaar PDFn
+                2. Enter 10-digit mobile numbern
+                3. Enter Phase 1 OTP (EID OTP)n
+                4. Enter Phase 2 OTP (Download OTP)nn
+                📄 The unlocked PDF will be sent here!
             ),
-            "parse_mode": "Markdown",
-            "reply_markup": cancel_kb(),
-        })
-    elif data == "help":
-        tg_post("editMessageText", {
-            "chat_id": chat_id,
-            "message_id": msg_id,
-            "text": (
-                "❓ *How to Use*\n\n"
-                "1️⃣ *Download Aadhaar PDF* par click karein\n"
-                "2️⃣ *10-digit Mobile Number* bhejein\n"
-                "3️⃣ *Phase 1 OTP* (EID OTP) enter karein\n"
-                "4️⃣ *Phase 2 OTP* (Download OTP) enter karein\n\n"
-                "📄 Unlocked Aadhaar PDF aapko yahin mil jayegi!"
-            ),
-            "parse_mode": "Markdown",
-            "reply_markup": {"inline_keyboard": [[{"text": "⬅️ Back", "callback_data": "menu"}]]},
-        })
-    elif data == "about":
-        tg_post("editMessageText", {
-            "chat_id": chat_id,
-            "message_id": msg_id,
-            "text": (
-                "ℹ️ *About Bot*\n\n"
-                "🔐 *Aadhaar PDF Downloader v2.0*\n"
-                "⚡ Fast, Secure & Unlocked PDF"
-            ),
-            "parse_mode": "Markdown",
-            "reply_markup": {"inline_keyboard": [[{"text": "⬅️ Back", "callback_data": "menu"}]]},
-        })
-    elif data == "menu":
-        tg_post("editMessageText", {
-            "chat_id": chat_id,
-            "message_id": msg_id,
-            "text": (
-                "🔐 *Aadhaar PDF Downloader v2.0*\n\n"
-                "Neeche diye gaye button se shuru karein:"
-            ),
-            "parse_mode": "Markdown",
-            "reply_markup": main_menu(),
-        })
-    elif data == "cancel":
+            parse_mode=Markdown,
+            reply_markup=kb
+        )
+
+    elif data == about
+        kb = {inline_keyboard [[{text ⬅️ Back, callback_data menu}]]}
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=ℹ️ Aadhaar PDF Downloader v2.0n⚡ Fast & Secure,
+            parse_mode=Markdown,
+            reply_markup=kb
+        )
+
+    elif data == menu
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=🔐 Main MenunChoose an option below,
+            parse_mode=Markdown,
+            reply_markup=main_menu()
+        )
+
+    elif data == cancel
         user_sessions.pop(user_id, None)
-        tg_post("editMessageText", {
-            "chat_id": chat_id,
-            "message_id": msg_id,
-            "text": "❌ *Process Cancelled.*\n\nDobara shuru karne ke liye neeche click karein:",
-            "parse_mode": "Markdown",
-            "reply_markup": main_menu(),
-        })
+        await context.bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=❌ Process Cancelled.nSend start to restart.,
+            parse_mode=Markdown,
+            reply_markup=main_menu()
+        )
 
+# --- HANDLE MESSAGES ---
+async def handle_message(update Update, context ContextTypes.DEFAULT_TYPE)
+    message = update.message
+    chat_id = message.chat_id
+    user_id = message.from_user.id
+    text = (message.text or ).strip()
 
-def handle_message(msg: dict):
-    chat_id = msg.get("chat", {}).get("id")
-    user_id = msg.get("from", {}).get("id")
-    text = (msg.get("text") or "").strip()
-
-    if not text:
-        return
-
-    if text.startswith("/start"):
+    # start command
+    if text == start
         user_sessions.pop(user_id, None)
-        if not is_user_joined(user_id):
-            send_force_join(chat_id)
-            return
-        tg_post("sendMessage", {
-            "chat_id": chat_id,
-            "text": (
-                "🔐 *Aadhaar PDF Downloader v2.0*\n\n"
-                "Neeche diye gaye button se shuru karein:"
-            ),
-            "parse_mode": "Markdown",
-            "reply_markup": main_menu(),
-        })
+        await message.reply_text(
+            🔐 Aadhaar PDF Downloader v2.0nn
+            Click below to begin,
+            parse_mode=Markdown,
+            reply_markup=main_menu()
+        )
         return
 
-    if text.startswith("/cancel"):
+    if text == cancel
         user_sessions.pop(user_id, None)
-        tg_post("sendMessage", {
-            "chat_id": chat_id,
-            "text": "❌ *Process Cancelled.*\nDobara shuru karne ke liye /start bhejein.",
-            "parse_mode": "Markdown",
-        })
+        await message.reply_text(
+            ❌ Process Cancelled.nSend start to restart.,
+            parse_mode=Markdown
+        )
         return
 
-    sess = user_sessions.get(user_id)
-    if not sess:
-        if not is_user_joined(user_id):
-            send_force_join(chat_id)
-            return
-        tg_post("sendMessage", {
-            "chat_id": chat_id,
-            "text": "Shuru karne ke liye /start bhejein.",
-            "reply_markup": main_menu(),
-        })
+    # Check session
+    session = user_sessions.get(user_id)
+    if not session
+        await message.reply_text(Send start to begin., reply_markup=main_menu())
         return
 
-    # Block session steps if user left channels
-    if not is_user_joined(user_id):
-        send_force_join(chat_id)
-        return
+    step = session[step]
 
-    step = sess.get("step")
+    if step == mobile
+        if not text.isdigit() or len(text) != 10
+            await message.reply_text(❌ Enter a valid 10-digit mobile number., reply_markup=cancel_kb())
+            return
+        await message.reply_text(⏳ Initializing Phase 1..., parse_mode=Markdown)
+        try
+            r = (await asyncio.to_thread(
+                api_post,
+                apiv1init-phase1,
+                {mobile_number text}
+            )).json()
+        except Exception as e
+            await message.reply_text(f❌ Request failed {e}, reply_markup=main_menu())
+            return
+        if process_id not in r
+            await message.reply_text(f❌ Error {r.get('detail', r)}, reply_markup=cancel_kb())
+            return
+        session[mobile] = text
+        session[process_id] = r[process_id]
+        session[step] = otp1
+        await message.reply_text(
+            ✅ EID OTP Sent!nn🔑 Step 23 — Enter Phase 1 OTP,
+            parse_mode=Markdown,
+            reply_markup=cancel_kb()
+        )
 
-    if step == "mobile":
-        if not text.isdigit() or len(text) < 10:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": "❌ Valid 10-digit mobile number bhejein.", "reply_markup": cancel_kb()})
+    elif step == otp1
+        if not text.isdigit() or len(text)  4
+            await message.reply_text(❌ Enter a valid OTP., reply_markup=cancel_kb())
             return
-        tg_post("sendMessage", {"chat_id": chat_id, "text": "⏳ *Phase 1 initialize ho raha hai...*", "parse_mode": "Markdown"})
-        try:
-            r = api_post("/api/v1/init-phase1", {"mobile_number": text}).json()
-        except Exception as e:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": f"❌ Request failed: {e}", "reply_markup": main_menu()})
+        await message.reply_text(⏳ Verifying OTP 1..., parse_mode=Markdown)
+        try
+            r = (await asyncio.to_thread(
+                api_post,
+                apiv1verify-phase1,
+                {process_id session[process_id], otp1 text}
+            )).json()
+        except Exception as e
+            await message.reply_text(f❌ Request failed {e}, reply_markup=main_menu())
             return
-        if "process_id" not in r:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": f"❌ Error: {r.get('detail', r)}", "reply_markup": cancel_kb()})
+        if original_name not in r
+            await message.reply_text(f❌ Verification failed {r.get('detail', r)}, reply_markup=cancel_kb())
             return
-        sess["mobile"] = text
-        sess["process_id"] = r["process_id"]
-        sess["step"] = "otp1"
-        tg_post("sendMessage", {
-            "chat_id": chat_id,
-            "text": "✅ *EID OTP Sent!*\n\n🔑 *Step 2/3 — Phase 1 OTP* bhejein:",
-            "parse_mode": "Markdown",
-            "reply_markup": cancel_kb(),
-        })
+        session[name] = r[original_name]
+        session[eid] = r[eid_number]
+        session[step] = otp2
+        await message.reply_text(
+            f✅ Target Acquiredn
+            f👤 Name `{session['name']}`n
+            f🆔 EID `{session['eid']}`nn
+            f🔑 Step 33 — Enter Download OTP (Phase 2),
+            parse_mode=Markdown,
+            reply_markup=cancel_kb()
+        )
 
-    elif step == "otp1":
-        if not text.isdigit() or len(text) < 4:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": "❌ Valid OTP bhejein.", "reply_markup": cancel_kb()})
+    elif step == otp2
+        if not text.isdigit() or len(text)  4
+            await message.reply_text(❌ Enter a valid OTP., reply_markup=cancel_kb())
             return
-        tg_post("sendMessage", {"chat_id": chat_id, "text": "⏳ *OTP 1 verify ho raha hai...*", "parse_mode": "Markdown"})
-        try:
-            r = api_post("/api/v1/verify-phase1", {"process_id": sess["process_id"], "otp1": text}).json()
-        except Exception as e:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": f"❌ Request failed: {e}", "reply_markup": main_menu()})
-            return
-        if "original_name" not in r:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": f"❌ Verification failed: {r.get('detail', r)}", "reply_markup": cancel_kb()})
-            return
-        sess["name"] = r["original_name"]
-        sess["eid"] = r["eid_number"]
-        sess["step"] = "otp2"
-        tg_post("sendMessage", {
-            "chat_id": chat_id,
-            "text": (
-                f"✅ *Target Acquired*\n"
-                f"👤 *Name:* `{sess['name']}`\n"
-                f"🆔 *EID:* `{sess['eid']}`\n\n"
-                f"🔑 *Step 3/3 — Download OTP (Phase 2)* bhejein:"
-            ),
-            "parse_mode": "Markdown",
-            "reply_markup": cancel_kb(),
-        })
-
-    elif step == "otp2":
-        if not text.isdigit() or len(text) < 4:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": "❌ Valid OTP bhejein.", "reply_markup": cancel_kb()})
-            return
-        tg_post("sendMessage", {"chat_id": chat_id, "text": "⏳ *PDF download ho rahi hai...*", "parse_mode": "Markdown"})
-        try:
-            resp = api_post("/api/v1/verify-phase2", {"process_id": sess["process_id"], "otp2": text})
-            if resp.status_code == 200:
-                safe_name = "".join(c for c in sess["name"] if c.isalnum())
-                pdf_name = f"{safe_name}_Aadhaar.pdf"
+        await message.reply_text(⏳ Downloading PDF..., parse_mode=Markdown)
+        try
+            resp = await asyncio.to_thread(
+                api_post,
+                apiv1verify-phase2,
+                {process_id session[process_id], otp2 text}
+            )
+            if resp.status_code == 200
+                safe_name = .join(c for c in session[name] if c.isalnum())
+                pdf_name = f{safe_name}_Aadhaar.pdf
                 pdf_buf = BytesIO(resp.content)
                 pdf_buf.name = pdf_name
-                tg_post(
-                    "sendDocument",
-                    payload={
-                        "chat_id": chat_id,
-                        "caption": (
-                            f"✅ *Aadhaar PDF Downloaded*\n"
-                            f"👤 *Name:* `{sess['name']}`\n"
-                            f"🆔 *EID:* `{sess['eid']}`\n"
-                            f"📱 *Mobile:* `{sess['mobile']}`"
-                        ),
-                        "parse_mode": "Markdown",
-                    },
-                    files={"document": (pdf_name, pdf_buf, "application/pdf")},
+                await context.bot.send_document(
+                    chat_id=chat_id,
+                    document=pdf_buf,
+                    caption=(
+                        f✅ Aadhaar PDF Downloadedn
+                        f👤 Name `{session['name']}`n
+                        f🆔 EID `{session['eid']}`n
+                        f📱 Mobile `{session['mobile']}`
+                    ),
+                    parse_mode=Markdown
                 )
                 user_sessions.pop(user_id, None)
-            else:
-                detail = resp.json().get("detail", resp.text)
-                tg_post("sendMessage", {"chat_id": chat_id, "text": f"❌ Download failed: {detail}", "reply_markup": cancel_kb()})
-        except Exception as e:
-            tg_post("sendMessage", {"chat_id": chat_id, "text": f"❌ Request failed: {e}", "reply_markup": main_menu()})
+            else
+                detail = resp.json().get(detail, resp.text)
+                await message.reply_text(f❌ Download failed {detail}, reply_markup=cancel_kb())
+        except Exception as e
+            await message.reply_text(f❌ Request failed {e}, reply_markup=main_menu())
 
+# --- MAIN APPLICATION ---
+if __name__ == __main__
+    app = ApplicationBuilder().token(BOT_TOKEN).concurrent_updates(True).build()
 
-def main():
-    offset = 0
-    while True:
-        try:
-            res = requests.get(f"{TG_API}/getUpdates", params={"offset": offset, "timeout": 30}, timeout=35).json()
-            for upd in res.get("result", []):
-                offset = upd["update_id"] + 1
-                if "message" in upd:
-                    handle_message(upd["message"])
-                elif "callback_query" in upd:
-                    handle_callback(upd["callback_query"])
-        except Exception:
-            time.sleep(3)
+    # Force Join must run FIRST
+    app.add_handler(MessageHandler(filters.COMMAND, force_join), group=0)
+    app.add_handler(CallbackQueryHandler(verify_join, pattern=check_join), group=0)
+    app.add_handler(CallbackQueryHandler(handle_callback))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-
-if __name__ == "__main__":
-    main()
+    print(Bot is running...)
+    app.run_polling()
